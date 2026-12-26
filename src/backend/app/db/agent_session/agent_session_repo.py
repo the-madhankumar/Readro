@@ -22,7 +22,10 @@ class AgentSessionRepo:
     _cursor: sqlite3.Cursor | None = None
 
     def connect(self) -> "AgentSessionRepo":
-        self.connection = sqlite3.connect(self.db_path)
+        self.connection = sqlite3.connect(
+            self.db_path,
+            check_same_thread=False
+        )
         self._cursor = self.connection.cursor()
         return self
 

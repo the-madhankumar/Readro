@@ -19,7 +19,10 @@ class AgentRepo:
     _cursor: sqlite3.Cursor | None = None
 
     def connect(self):
-        self.connection = sqlite3.connect(self.db_path)
+        self.connection = sqlite3.connect(
+            self.db_path,
+            check_same_thread=False
+        )
         self._cursor = self.connection.cursor()
         return self
 
@@ -45,8 +48,8 @@ class AgentRepo:
         return self
 
     @classmethod
-    def build(cls, db_path: Path) -> "AgentRepo":
-        return AgentRepo().with_db_path(db_path=db_path).connect()
+    def build(cls, db_path: Path = Path("./agents.db")):
+        return cls(db_path=db_path).connect()
 
     def close_connection(self):
         if self.connection is not None:
