@@ -1,0 +1,42 @@
+# Python / virtual environments
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+dist/
+build/
+.venv/
+venv/
+ENV/
+.python-version
+
+# Environment & secrets
+.env
+.env.*
+!.env.example
+
+# SQLite databases & journal/WAL files (agent metadata, app DB, etc.)
+*.db
+*.db-wal
+*.db-shm
+*.db-journal
+*.sqlite
+*.sqlite3
+
+# Storage & runtime artifacts
+storage/uploads/*
+!storage/uploads/.gitkeep
+storage/vectors/*
+!storage/vectors/.gitkeep
+src/backend/db/database/
+!src/backend/db/database/.gitkeep
+
+# Logs, caches, OS & editor clutter
+*.log
+.DS_Store
+Thumbs.db
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.idea/
+.vscode/

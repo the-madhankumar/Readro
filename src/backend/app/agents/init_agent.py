@@ -1,0 +1,53 @@
+from sarvam_managed_agents import SarvamManagedAgents
+
+from dataclasses import dataclass
+from pathlib import Path
+
+from ..db.agents.agent_repo import AgentRepo, AgentType
+from ..config import VOCAB_AGENT_INSTRUCTIONS, AGENT_VIRTUAL_TABLE
+
+from dotenv import load_dotenv
+
+load_dotenv()  
+
+@dataclass
+class Agents:
+    sarvam: SarvamManagedAgents
+    version_name: str
+    version_no: int
+    agent_repo: AgentRepo
+
+    def init_vocab_agent(self):
+        vocab_agent = self.sarvam.agents.create(
+            name="vocab-agent",
+            instructions=VOCAB_AGENT_INSTRUCTIONS,
+        )
+
+        version = vocab_agent.versions.save(note="First version")
+        vocab_agent.deploy(version=getattr(version, self.version_name, self.version_no))
+        return vocab_agent.id
+
+    def create_agents(self):
+        vocab_agent_id: str = self.init_vocab_agent()
+        vocab_agent_type: AgentType = AgentType.VOCAB
+        self.agent_repo.save_agent_id(agent_type=vocab_agent_type, agent_id=vocab_agent_id)
+
+if __name__ == "__main__":
+    project_root = Path(__file__).resolve().parents[1] 
+    db_path = project_root / "db" / "database" / "agent.db"
+    db_path.parent.mkdir(parents=True, exist_ok=True)
+
+    create_agent_repo = AgentRepo.build(db_path=db_path)
+    create_agent_repo.create_table(AGENT_VIRTUAL_TABLE)
+
+    sarvam: SarvamManagedAgents = SarvamManagedAgents()
+    agent: Agents = Agents(
+        sarvam=sarvam,
+        version_name="version_1",
+        version_no=1,
+        agent_repo=create_agent_repo,
+    )
+    try:
+        agent.create_agents()
+    finally:
+        create_agent_repo.close_connection()

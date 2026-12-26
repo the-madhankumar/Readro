@@ -1,0 +1,37 @@
+pdf-reader-backend/
+├── app/
+│   ├── main.py              # API routes (upload, read, ask, saved study items)
+│   ├── config.py            # Env vars & paths
+│   ├── schemas.py           # Request/response models
+│   │
+│   ├── db/
+│   │   ├── client.py        # SQLite connection, WAL PRAGMAs, queries
+│   │   └── schema.sql       # Tables: documents, pages, chapters, progress, vocab, explanations
+│   │
+│   ├── pdf/
+│   │   ├── extractor.py     # PyMuPDF/PDF.js + empty/garbled page check
+│   │   └── sarvam_parse.py  # Fallback OCR/layout parser (scans, tables, Indic text)
+│   │
+│   ├── pipeline/
+│   │   ├── worker.py        # Background job runner
+│   │   └── enrich.py        # Summaries, headings, page-to-chapter map, chunking
+│   │
+│   ├── vector/
+│   │   └── store.py         # Embeddings + upsert/query/delete
+│   │
+│   └── agents/
+│       ├── client.py        # Sarvam Managed Agents wrapper
+│       ├── orchestrator.py  # Selects context, routes to Concept/Vocabulary agents
+│       └── specialists.py   # Concept Agent, Vocabulary Agent, save-back to SQLite
+│
+├── storage/
+│   ├── uploads/             # Raw PDFs
+│   ├── vectors/             # Vector index files
+│   └── reader.db            # SQLite DB
+│
+├── scripts/
+│   └── reindex.py           # Re-run OCR or re-index a book
+├── tests/
+│   └── test_app.py
+├── .env.example
+└── pyproject.toml
