@@ -59,3 +59,13 @@ AGENT_VIRTUAL_TABLE = '''
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
     );
 '''
+
+AGENT_SESSION_TABLE = """
+    CREATE TABLE IF NOT EXISTS AgentSession (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        agent_id TEXT NOT NULL,
+        agent_type TEXT NOT NULL CHECK (agent_type IN ('concept', 'vocab')),
+        session_id TEXT NOT NULL,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    );
+"""
