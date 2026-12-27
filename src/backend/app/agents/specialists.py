@@ -1,18 +1,3 @@
-from sarvam_managed_agents import SarvamManagedAgents
-from ..config import VOCAB_AGENT_INSTRUCTIONS
-
-sarvam = SarvamManagedAgents()  
-
-vocab_agent = sarvam.agents.create(
-    name="vocab-agent",
-    instructions=VOCAB_AGENT_INSTRUCTIONS,
-)
-
-vocab_agent.versions.save(note="First version")
-vocab_agent.deploy(version=1)
-
-session = vocab_agent.sessions.create()
-
 def build_vocab_input(
     word: str,
     passage: str | None = None
@@ -37,9 +22,27 @@ def build_vocab_input(
         print("Error: ", e)
         return ""
 
+def build_summary_input(
+    passage: str,
+    book_id: str | None = None,
+    page: int | None = None,
+    chapter: str | None = None,
+) -> str:
+    try:
+        cleaned_passage = passage.strip()
+        if not cleaned_passage:
+            raise ValueError("passage must be a non-empty string")
 
-def ask_vocab(question: str):
-    with session.turns.stream(input=question) as stream:
-        for event in stream:
-            if event["type"] == "text-delta":
-                print(event["delta"], end="", flush=True)
+        lines: list[str] = []
+        if book_id and book_id.strip():
+            lines.append(f"book_id: {book_id.strip()}")
+        if page is not None:
+            lines.append(f"page: {page}")
+        if chapter and chapter.strip():
+            lines.append(f"chapter: {chapter.strip()}")
+
+        lines.append(f"page_text:\n{cleaned_passage}")
+        return "\n".join(lines)
+    except Exception as e:
+        print("Error:", e)
+        return ""

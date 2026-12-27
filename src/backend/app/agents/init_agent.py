@@ -1,10 +1,10 @@
 from sarvam_managed_agents import SarvamManagedAgents
-
 from dataclasses import dataclass
 from pathlib import Path
 
 from ..db.agents.agent_repo import AgentRepo, AgentType
-from ..config import VOCAB_AGENT_INSTRUCTIONS, AGENT_VIRTUAL_TABLE
+from ..config import VOCAB_AGENT_INSTRUCTIONS, AGENT_VIRTUAL_TABLE, SUMMARY_AGENT_INSTRUCTIONS
+from ..schemas import VOCAB_AGENT_OUTPUT_SCHEMA, SUMMARY_AGENT_OUTPUT_SCHEMA
 
 from dotenv import load_dotenv
 
@@ -21,13 +21,54 @@ class Agents:
         vocab_agent = self.sarvam.agents.create(
             name="vocab-agent",
             instructions=VOCAB_AGENT_INSTRUCTIONS,
+            settings={
+                "version": 1,
+                "model": "sarvam-105b",
+                "reasoning": "low",
+                "temperature": 0.2,
+                "max_output_tokens": 4096,
+                "limits": {
+                    "max_turns": 8,
+                    "max_tool_calls_per_turn": 10,
+                    "max_tokens_per_turn": 8000,
+                },
+                "output_schema": VOCAB_AGENT_OUTPUT_SCHEMA
+            },
         )
 
         version = vocab_agent.versions.save(note="First version")
         vocab_agent.deploy(version=getattr(version, self.version_name, self.version_no))
         return vocab_agent.id
 
+    def init_summary_agent(self):
+        summary_agent = self.sarvam.agents.create(
+            name="summary-agent",
+            instructions=SUMMARY_AGENT_INSTRUCTIONS,
+            settings={
+                "version": 1,
+                "model": "sarvam-105b",
+                "reasoning": "low",
+                "temperature": 0.2,
+                "max_output_tokens": 4096,
+                "limits": {
+                    "max_turns": 8,
+                    "max_tool_calls_per_turn": 10,
+                    "max_tokens_per_turn": 16000,
+                },
+                "output_schema": SUMMARY_AGENT_OUTPUT_SCHEMA
+            },
+        )
+
+        version = summary_agent.versions.save(note="First version")
+        summary_agent.deploy(version=getattr(version, self.version_name, self.version_no))
+
+        return summary_agent.id
+
     def create_agents(self):
+        summary_agent_id: str = self.init_summary_agent()
+        summary_agent_type: AgentType = AgentType.SUMMARY
+        self.agent_repo.save_agent_id(agent_type=summary_agent_type, agent_id=summary_agent_id)
+
         vocab_agent_id: str = self.init_vocab_agent()
         vocab_agent_type: AgentType = AgentType.VOCAB
         self.agent_repo.save_agent_id(agent_type=vocab_agent_type, agent_id=vocab_agent_id)

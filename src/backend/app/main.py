@@ -10,44 +10,41 @@ from .config import AGENT_SESSION_TABLE, AGENT_VIRTUAL_TABLE
 from .db.agents.agent_repo import AgentRepo
 from .db.agent_session.agent_session_repo import AgentSessionRepo
 from .routes.vocab_routes import vocab_router
+from .routes.summary_routes import summary_router
 
 load_dotenv()
-
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     base_dir = Path(__file__).resolve().parent
     db_dir = base_dir / "db" / "database"
     db_dir.mkdir(parents=True, exist_ok=True)
-
     client = SarvamManagedAgents()
     agent_repo = AgentRepo.build(db_dir / "agent.db")
     agent_session_repo = AgentSessionRepo.build(db_dir / "agent_session.db")
-
-    agent_repo.create_table(AGENT_VIRTUAL_TABLE)
-    agent_session_repo.create_table(AGENT_SESSION_TABLE)
-
-    orchestrator = Orchestrator(
-        agent_repo=agent_repo,
-        agent_session_repo=agent_session_repo,
-        sarvam=client,
-    ).with_vocab_agent()
-
-    app.state.client = client
-    app.state.agent_repo = agent_repo
-    app.state.agent_session_repo = agent_session_repo
-    app.state.vocab_orchestrator = orchestrator
-
     try:
+        agent_repo.create_table(AGENT_VIRTUAL_TABLE)
+        agent_session_repo.create_table(AGENT_SESSION_TABLE)
+
+        orchestrator = Orchestrator(
+            agent_repo=agent_repo,
+            agent_session_repo=agent_session_repo,
+            sarvam=client,
+        ).with_vocab_agent().with_summary_agent()
+
+        app.state.client = client
+        app.state.agent_repo = agent_repo
+        app.state.agent_session_repo = agent_session_repo
+        app.state.global_orchestrator = orchestrator
         yield
     finally:
         agent_session_repo.close_connection()
         agent_repo.close_connection()
         client.close()
 
-
 app = FastAPI(lifespan=lifespan)
 app.include_router(vocab_router)
+app.include_router(summary_router)
 
 @app.get("/")
 def read_root():

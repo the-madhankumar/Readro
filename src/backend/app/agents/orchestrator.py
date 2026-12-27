@@ -3,13 +3,18 @@ from typing import Any
 from sarvam_managed_agents import SarvamManagedAgents
 from ..db.agents.agent_repo import AgentRepo, AgentType
 from ..db.agent_session.agent_session_repo import AgentSessionRepo
+from .specialists import build_vocab_input, build_summary_input
 
 @dataclass
 class Orchestrator:
     agent_repo: AgentRepo
     agent_session_repo: AgentSessionRepo
     sarvam: SarvamManagedAgents = field(default_factory=SarvamManagedAgents)
+
     vocab_agent: Any = None
+    summary_agent: Any = None
+    vocab_session: Any = None
+    summary_session: Any = None
     session: Any = None
 
     def with_vocab_agent(self):
@@ -19,12 +24,31 @@ class Orchestrator:
         self.vocab_agent = self.sarvam.agents.get(vocab_agent_id)
         return self
 
+    def with_summary_agent(self):
+        summary_agent_id = self.agent_repo.get_agent_id(agent_type=AgentType.SUMMARY)
+        if not summary_agent_id:
+            raise ValueError("No summary agent ID found in database; run init_agent first.")
+        self.summary_agent = self.sarvam.agents.get(summary_agent_id)
+        return self
+
     def with_new_session(self):
-        self.session = self.vocab_agent.sessions.create()
+        self.vocab_session = self.vocab_agent.sessions.create()
+        self.session = self.vocab_session
         self.agent_session_repo.save_agent_session_id(
             agent_type=AgentType.VOCAB,
             agent_id=self.vocab_agent.id,
-            session_id=self.session.id
+            session_id=self.vocab_session.id,
+        )
+        return self
+
+    def with_new_summary_session(self):
+        if self.summary_agent is None:
+            self.with_summary_agent()
+        self.summary_session = self.summary_agent.sessions.create()
+        self.agent_session_repo.save_agent_session_id(
+            agent_type=AgentType.SUMMARY,
+            agent_id=self.summary_agent.id,
+            session_id=self.summary_session.id,
         )
         return self
 
@@ -40,17 +64,90 @@ class Orchestrator:
         if not resolved_session_id:
             return self.with_new_session()
 
-        self.session = self.vocab_agent.sessions.get(session_id=resolved_session_id)
+        self.vocab_session = self.vocab_agent.sessions.get(session_id=resolved_session_id)
+        self.session = self.vocab_session
         return self
 
-    def ask(self, prompt: str) -> dict[str, Any]:
+    def with_old_summary_session(self, session_id: str | None = None):
+        if self.summary_agent is None:
+            self.with_summary_agent()
+
+        resolved_session_id = session_id or self.agent_session_repo.get_agent_session_id(
+            agent_type=AgentType.SUMMARY,
+            agent_id=self.summary_agent.id,
+        )
+
+        if not resolved_session_id:
+            return self.with_new_summary_session()
+
+        self.summary_session = self.summary_agent.sessions.get(session_id=resolved_session_id)
+        return self
+
+    def summarise(self, prompt: str, session_id: str | None = None) -> dict[str, Any]:
+        try:
+            if self.summary_agent is None:
+                self.with_summary_agent()
+            if session_id is not None:
+                self.with_old_summary_session(session_id=session_id)
+            elif self.summary_session is None:
+                self.with_new_summary_session()
+
+            formatted_prompt = build_summary_input(prompt)
+            if not formatted_prompt:
+                return {"status": "failed", "code": 400, "message": "Empty summary prompt"}
+
+            status = self.summary_session.turns.create(input=formatted_prompt)
+            if status.status == "failed":
+                err = status.error
+                return {
+                    "status": "failed",
+                    "code": getattr(err, "code", None) or 500,
+                    "message": getattr(err, "message", None) or str(err) or "Turn failed",
+                }
+
+            turn = self.summary_session.turns.get(status.id)
+            structured_output = turn.structured_output
+            chunks = [
+                part["text"]
+                for message in turn.output
+                for part in message.parts
+                if part.get("type") == "text"
+            ]
+            content = "\n".join(chunks).strip()
+
+            if not structured_output:
+                return {
+                    "status": "failed",
+                    "code": 502,
+                    "message": "Summary agent returned null structured_output",
+                    "content": content,
+                    "structured_summary_output": None,
+                }
+
+            return {
+                "status": status.status,
+                "code": 200,
+                "content": content,
+                "structured_summary_output": structured_output,
+            }
+        except Exception as e:
+            return {
+                "status": "failed",
+                "code": 500,
+                "message": f"Summary Agent Ask Error: {e}",
+            }
+
+    def ask(self, prompt: str, session_id: str | None = None) -> dict[str, Any]:
         try:
             if self.vocab_agent is None:
                 self.with_vocab_agent()
-            if self.session is None:
+            if session_id is not None:
+                self.with_old_session(session_id=session_id)
+            elif self.vocab_session is None:
                 self.with_new_session()
 
-            status = self.session.turns.create(input=prompt)
+            formatted_prompt: str = build_vocab_input(prompt)
+            status = self.vocab_session.turns.create(input=formatted_prompt)
             if status.status == "failed":
                 err = status.error
                 return {
@@ -60,8 +157,10 @@ class Orchestrator:
                 }
 
             chunks: list[str] = []
+            structured_output: dict[str, Any] = dict()
             if status.status == "completed":
-                turn = self.session.turns.get(status.id)
+                turn = self.vocab_session.turns.get(status.id)
+                structured_output = turn.structured_output
                 for message in turn.output:
                     for part in message.parts:
                         if part.get("type") == "text":
@@ -71,6 +170,7 @@ class Orchestrator:
                 "status": status.status,
                 "code": 200,
                 "content": "\n".join(chunks).strip(),
+                "structured_output": structured_output,
             }
         except Exception as e:
             return {

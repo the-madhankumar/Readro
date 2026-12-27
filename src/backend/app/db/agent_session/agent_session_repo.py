@@ -3,11 +3,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
 from typing import Protocol
-from ...config import AGENT_SESSION_TABLE
-
-class AgentType(StrEnum):
-    VOCAB = "vocab"
-    CONCEPT = "concept"
+from ...config import AGENT_SESSION_TABLE, AgentType
 
 class AgentSessionProtocol(Protocol):
     def get_agent_session_id(self, agent_type: AgentType, agent_id: str) -> str | None: ...

@@ -17,7 +17,7 @@ def ask_vocab(payload: VocabAskRequest, request: Request):
     if not prompt:
         raise HTTPException(status_code=400, detail="Prompt cannot be empty")
 
-    orchestrator = getattr(request.app.state, "vocab_orchestrator", None)
+    orchestrator = getattr(request.app.state, "global_orchestrator", None)
     if orchestrator is None:
         raise HTTPException(status_code=503, detail="Vocab orchestrator not initialized")
 
