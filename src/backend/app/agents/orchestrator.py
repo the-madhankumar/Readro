@@ -13,8 +13,11 @@ class Orchestrator:
 
     vocab_agent: Any = None
     summary_agent: Any = None
+    word_grab_agent: Any = None
+
     vocab_session: Any = None
     summary_session: Any = None
+    word_grab_session: Any = None
     session: Any = None
 
     def with_vocab_agent(self):
@@ -29,6 +32,13 @@ class Orchestrator:
         if not summary_agent_id:
             raise ValueError("No summary agent ID found in database; run init_agent first.")
         self.summary_agent = self.sarvam.agents.get(summary_agent_id)
+        return self
+
+    def with_word_grab_agent(self):
+        word_grab_agent_id = self.agent_repo.get_agent_id(agent_type=AgentType.WORD_GRAB)
+        if not word_grab_agent_id:
+            raise ValueError("No word_grab agent ID found in database; run init_agent first.")
+        self.word_grab_agent = self.sarvam.agents.get(word_grab_agent_id)
         return self
 
     def with_new_session(self):
@@ -52,6 +62,17 @@ class Orchestrator:
         )
         return self
 
+    def with_new_word_grab_session(self):
+        if self.word_grab_agent is None:
+            self.with_word_grab_agent()
+        self.word_grab_session = self.word_grab_agent.sessions.create()
+        self.agent_session_repo.save_agent_session_id(
+            agent_type=AgentType.WORD_GRAB,
+            agent_id=self.word_grab_agent.id,
+            session_id=self.word_grab_session.id,
+        )
+        return self
+
     def with_old_session(self, session_id: str | None = None):
         if self.vocab_agent is None:
             self.with_vocab_agent()
@@ -66,6 +87,21 @@ class Orchestrator:
 
         self.vocab_session = self.vocab_agent.sessions.get(session_id=resolved_session_id)
         self.session = self.vocab_session
+        return self
+
+    def with_old_word_grab_session(self, session_id: str | None = None):
+        if self.word_grab_agent is None:
+            self.with_word_grab_agent()
+
+        resolved_session_id = session_id or self.agent_session_repo.get_agent_session_id(
+            agent_type=AgentType.WORD_GRAB,
+            agent_id=self.word_grab_agent.id,
+        )
+
+        if not resolved_session_id:
+            return self.with_new_word_grab_session()
+
+        self.summary_session = self.word_grab_agent.sessions.get(session_id=resolved_session_id)
         return self
 
     def with_old_summary_session(self, session_id: str | None = None):
@@ -178,3 +214,46 @@ class Orchestrator:
                 "code": 500,
                 "message": f"Vocab Agent Ask Error: {e}",
             }
+
+    def grab(self, prompt: str, session_id: str | None = None) -> dict[str, Any]:
+        try:
+            if self.vocab_agent is None:
+                self.with_vocab_agent()
+            if session_id is not None:
+                self.with_old_session(session_id=session_id)
+            elif self.vocab_session is None:
+                self.with_new_session()
+
+            formatted_prompt: str = build_vocab_input(prompt)
+            status = self.vocab_session.turns.create(input=formatted_prompt)
+            if status.status == "failed":
+                err = status.error
+                return {
+                    "status": status.status,
+                    "code": getattr(err, "code", None) if err is not None else None,
+                    "message": getattr(err, "message", str(err)) if err is not None else "Turn failed",
+                }
+
+            chunks: list[str] = []
+            structured_output: dict[str, Any] = dict()
+            if status.status == "completed":
+                turn = self.vocab_session.turns.get(status.id)
+                structured_output = turn.structured_output
+                for message in turn.output:
+                    for part in message.parts:
+                        if part.get("type") == "text":
+                            chunks.append(part["text"])
+
+            return {
+                "status": status.status,
+                "code": 200,
+                "content": "\n".join(chunks).strip(),
+                "structured_output": structured_output,
+            }
+        except Exception as e:
+            return {
+                "status": "failed",
+                "code": 500,
+                "message": f"Vocab Agent Ask Error: {e}",
+            }
+    

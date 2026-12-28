@@ -53,6 +53,7 @@ VOCAB_AGENT_OUTPUT_SCHEMA = {
         },
     },
 }
+
 SUMMARY_AGENT_OUTPUT_SCHEMA = {
     "type": "object",
     "additionalProperties": False,
@@ -72,6 +73,40 @@ SUMMARY_AGENT_OUTPUT_SCHEMA = {
             "type": "array",
             "maxItems": 8,
             "items": {"type": "string"},
+        },
+    },
+}
+
+
+WORD_GRAB_OUTPUT_SCHEMA = {
+    "type": "object",
+    "additionalProperties": False,
+    "required": [
+        "page_number",
+        "words",
+    ],
+    "properties": {
+        "page_number": {
+            "type": ["integer", "null"],
+        },
+        "words": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 10,
+            "items": {
+                "type": "object",
+                "additionalProperties": False,
+                "required": [
+                    "word",
+                    "context",
+                    "rank",
+                ],
+                "properties": {
+                    "word": {"type": "string"},
+                    "context": {"type": "string"},
+                    "rank": {"type": "integer"},
+                },
+            },
         },
     },
 }

@@ -3,8 +3,8 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from ..db.agents.agent_repo import AgentRepo, AgentType
-from ..config import VOCAB_AGENT_INSTRUCTIONS, AGENT_VIRTUAL_TABLE, SUMMARY_AGENT_INSTRUCTIONS
-from ..schemas import VOCAB_AGENT_OUTPUT_SCHEMA, SUMMARY_AGENT_OUTPUT_SCHEMA
+from ..config import VOCAB_AGENT_INSTRUCTIONS, AGENT_VIRTUAL_TABLE, SUMMARY_AGENT_INSTRUCTIONS, WORD_GRAB_AGENT_INSTRUCTIONS
+from ..schemas import VOCAB_AGENT_OUTPUT_SCHEMA, SUMMARY_AGENT_OUTPUT_SCHEMA, WORD_GRAB_OUTPUT_SCHEMA
 
 from dotenv import load_dotenv
 
@@ -63,6 +63,30 @@ class Agents:
         summary_agent.deploy(version=getattr(version, self.version_name, self.version_no))
 
         return summary_agent.id
+    
+    def init_word_grab_agent(self):
+        word_grab_agent = self.sarvam.agents.create(
+            name="summary-agent",
+            instructions=WORD_GRAB_AGENT_INSTRUCTIONS,
+            settings={
+                "version": 1,
+                "model": "sarvam-105b",
+                "reasoning": "low",
+                "temperature": 0.2,
+                "max_output_tokens": 4096,
+                "limits": {
+                    "max_turns": 8,
+                    "max_tool_calls_per_turn": 10,
+                    "max_tokens_per_turn": 16000,
+                },
+                "output_schema": WORD_GRAB_OUTPUT_SCHEMA
+            },
+        )
+
+        version = word_grab_agent.versions.save(note="First version")
+        word_grab_agent.deploy(version=getattr(version, self.version_name, self.version_no))
+
+        return word_grab_agent.id
 
     def create_agents(self):
         summary_agent_id: str = self.init_summary_agent()
@@ -72,6 +96,10 @@ class Agents:
         vocab_agent_id: str = self.init_vocab_agent()
         vocab_agent_type: AgentType = AgentType.VOCAB
         self.agent_repo.save_agent_id(agent_type=vocab_agent_type, agent_id=vocab_agent_id)
+
+        word_grab_id: str = self.init_word_grab_agent()
+        word_grab_type: AgentType = AgentType.WORD_GRAB
+        self.agent_repo.save_agent_id(agent_type=word_grab_type, agent_id=word_grab_id)
 
 if __name__ == "__main__":
     project_root = Path(__file__).resolve().parents[1] 

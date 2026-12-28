@@ -36,6 +36,24 @@ sense-matched meanings in multiple Indian languages.
 - Populate every field strictly according to the output schema. Do not embed
   numbered sections or markdown formatting inside the JSON output.
 """.strip()
+
+WORD_GRAB_AGENT_INSTRUCTIONS = """
+## Input Handling
+- The input may contain page text with or without a page number.
+- Page number is optional.
+- If a page number is supplied, preserve it exactly.
+- If no page number is supplied, return null.
+- Never invent or assume a page number.
+
+## Word Selection Requirements
+- Return at least one valid vocabulary word whenever the supplied text contains a valid English word.
+- Return up to 10 words based on the difficulty and learning value of the vocabulary.
+- Do not force the selection of 10 words.
+- If the page contains mostly simple vocabulary, identify the most useful or relatively challenging word available.
+- Never return an empty words array when valid English vocabulary is present.
+- If the input contains no extractable English words, do not fabricate a word; return an empty array.
+"""
+
 SUMMARY_AGENT_INSTRUCTIONS = """
 You are the Summary Agent for Read More Books.
 Summarize a book passage into concise, factual English for vector-store indexing and Concept Agent retrieval.
@@ -51,7 +69,7 @@ AGENT_VIRTUAL_TABLE = '''
     CREATE TABLE IF NOT EXISTS Agent (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         agent_id TEXT NOT NULL,
-        agent_type TEXT NOT NULL CHECK (agent_type IN ('concept', 'vocab', 'summary')),
+        agent_type TEXT NOT NULL CHECK (agent_type IN ('concept', 'vocab', 'summary', 'word_grab')),
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
     );
 '''
@@ -60,7 +78,7 @@ AGENT_SESSION_TABLE = """
     CREATE TABLE IF NOT EXISTS AgentSession (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         agent_id TEXT NOT NULL,
-        agent_type TEXT NOT NULL CHECK (agent_type IN ('concept', 'vocab', 'summary')),
+        agent_type TEXT NOT NULL CHECK (agent_type IN ('concept', 'vocab', 'summary', 'word_grab')),
         session_id TEXT NOT NULL,
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
     );
@@ -71,3 +89,4 @@ class AgentType(StrEnum):
     VOCAB="vocab"
     CONCEPT="concept"
     SUMMARY="summary"
+    WORD_GRAB="word_grab"
