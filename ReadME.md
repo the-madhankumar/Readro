@@ -115,6 +115,23 @@ readro/
 ### Prefetched Glossary
 <img src="docs/glossary.png" alt="Prefetched glossary list" width="280" />
 
+### Demo Video
+
+<p align="center">
+  <video
+    src="docs/demo.mp4"
+    poster="docs/demo-poster.jpg"
+    controls
+    muted
+    autoplay
+    loop
+    playsinline
+    preload="metadata"
+    width="720"
+  ></video>
+</p>
+
+
 ---
 
 ## Quick Start
