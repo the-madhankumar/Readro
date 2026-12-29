@@ -47,8 +47,13 @@ class WordRepo:
             VALUES (?, ?)
         """
 
-        self._cursor.execute(query, (word, meaning))
-        self.connection.commit()
+        try:
+            self._cursor.execute(query, (word, meaning))
+            self.connection.commit()
+            print(f"[SAVED] '{word}' saved successfully.")
+
+        except sqlite3.IntegrityError:
+            print(f"[EXISTS] '{word}' already exists in the vocabulary.")
 
     def with_db_path(self, db_path: Path):
         self.db_path = db_path
