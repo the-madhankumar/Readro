@@ -4,9 +4,12 @@ from pathlib import Path
 from typing import Protocol
 from ...config import WORD_MEANING_TABLE
 
+
 class WordProtocol(Protocol):
     def get_word(self, word: str) -> str | None: ...
     def save_word(self, word: str, meaning: str) -> None: ...
+    def delete_word(self, word: str) -> bool: ...
+
 
 @dataclass
 class WordRepo:
@@ -39,6 +42,21 @@ class WordRepo:
         row = self._cursor.execute(query, (word,)).fetchone()
         return row[0] if row else None
 
+    def get_words(self) -> list[dict[str, str]]:
+        assert self._cursor is not None
+
+        query = """
+            SELECT word, meaning
+            FROM vocabulary
+        """
+
+        rows = self._cursor.execute(query).fetchall()
+
+        return [
+            {"word": row[0], "meaning": row[1]}
+            for row in rows
+        ]
+
     def save_word(self, word: str, meaning: str):
         assert self._cursor is not None and self.connection is not None
 
@@ -54,6 +72,25 @@ class WordRepo:
 
         except sqlite3.IntegrityError:
             print(f"[EXISTS] '{word}' already exists in the vocabulary.")
+
+    def delete_word(self, word: str) -> bool:
+        assert self._cursor is not None and self.connection is not None
+
+        query = """
+            DELETE FROM vocabulary
+            WHERE word = ?
+        """
+
+        self._cursor.execute(query, (word,))
+        self.connection.commit()
+        deleted = self._cursor.rowcount > 0
+
+        if deleted:
+            print(f"[DELETED] '{word}' deleted successfully.")
+        else:
+            print(f"[MISSING] '{word}' not found in vocabulary.")
+
+        return deleted
 
     def with_db_path(self, db_path: Path):
         self.db_path = db_path

@@ -7,3 +7,5 @@ chromadb
 tokenizers
 onnxruntime
 transformers
+sarvamai
+pypdf

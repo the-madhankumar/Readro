@@ -1,3 +1,5 @@
+from ..db.summaries.summary_repo import SummaryRepo
+
 def build_vocab_input(
     word: str,
     passage: str | None = None
@@ -59,4 +61,42 @@ def build_word_grab_input(
         return cleaned_passage
     except Exception as e:
         print("Error: ", e)
+        return ""
+
+def build_concept_input(
+    prompt: str,
+    summary_repo: SummaryRepo,
+    limit: int = 5
+) -> str:
+    try:
+        cleaned_passage = prompt.strip()
+
+        if not cleaned_passage:
+            raise ValueError("Passage must not be empty.")
+
+        context = summary_repo.search_summaries(
+            query=cleaned_passage,
+            limit=limit
+        )
+
+        related_summaries = [
+            data["summary"]
+            for data in context
+            if data.get("summary")
+        ]
+
+        refined_context = "\n\n".join(related_summaries)
+
+        refined_prompt = f"""
+        Passage:
+        {cleaned_passage}
+
+        Related Context:
+        {refined_context if refined_context else "No related context found."}
+        """.strip()
+
+        return refined_prompt
+
+    except Exception as e:
+        print(f"[ERROR] Failed to build concept input: {e}")
         return ""

@@ -110,3 +110,88 @@ WORD_GRAB_OUTPUT_SCHEMA = {
         },
     },
 }
+
+CONCEPT_OUTPUT_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "concept": {
+            "type": "string",
+            "description": "The main concept identified from the passage."
+        },
+        "definition": {
+            "type": "string",
+            "description": "A simple and accurate definition of the concept."
+        },
+        "explanation": {
+            "type": "string",
+            "description": "A beginner-friendly explanation of how the concept works."
+        },
+        "key_points": {
+            "type": "array",
+            "items": {
+                "type": "string"
+            },
+            "description": "Important points the reader should remember."
+        },
+        "examples": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "title": {
+                        "type": "string"
+                    },
+                    "description": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "title",
+                    "description"
+                ],
+                "additionalProperties": False
+            }
+        },
+        "related_terms": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "term": {
+                        "type": "string"
+                    },
+                    "meaning": {
+                        "type": "string"
+                    }
+                },
+                "required": [
+                    "term",
+                    "meaning"
+                ],
+                "additionalProperties": False
+            }
+        },
+        "prerequisites": {
+            "type": "array",
+            "items": {
+                "type": "string"
+            },
+            "description": "Concepts the reader should understand beforehand."
+        },
+        "takeaway": {
+            "type": "string",
+            "description": "A short summary of the most important learning."
+        }
+    },
+    "required": [
+        "concept",
+        "definition",
+        "explanation",
+        "key_points",
+        "examples",
+        "related_terms",
+        "prerequisites",
+        "takeaway"
+    ],
+    "additionalProperties": False
+}

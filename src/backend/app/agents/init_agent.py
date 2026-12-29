@@ -3,8 +3,8 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from ..db.agents.agent_repo import AgentRepo, AgentType
-from ..config import VOCAB_AGENT_INSTRUCTIONS, AGENT_VIRTUAL_TABLE, SUMMARY_AGENT_INSTRUCTIONS, WORD_GRAB_AGENT_INSTRUCTIONS
-from ..schemas import VOCAB_AGENT_OUTPUT_SCHEMA, SUMMARY_AGENT_OUTPUT_SCHEMA, WORD_GRAB_OUTPUT_SCHEMA
+from ..config import CONCEPT_AGENT_INSTRUCTIONS, VOCAB_AGENT_INSTRUCTIONS, AGENT_VIRTUAL_TABLE, SUMMARY_AGENT_INSTRUCTIONS, WORD_GRAB_AGENT_INSTRUCTIONS
+from ..schemas import CONCEPT_OUTPUT_SCHEMA, VOCAB_AGENT_OUTPUT_SCHEMA, SUMMARY_AGENT_OUTPUT_SCHEMA, WORD_GRAB_OUTPUT_SCHEMA
 
 from dotenv import load_dotenv
 
@@ -92,6 +92,34 @@ class Agents:
 
         return word_grab_agent.id
 
+    def init_concept_agent(self):
+        concept_agent = self.sarvam.agents.create(
+            name="concept-agent",
+            instructions=CONCEPT_AGENT_INSTRUCTIONS,
+            settings={
+                "version": 1,
+                "model": "sarvam-105b",
+                "reasoning": "none",
+                "temperature": 0.1,
+                "max_output_tokens": 2048,
+                "tool_choice": "none",
+                "limits": {
+                    "max_turns": 3,
+                    "max_tool_calls_per_turn": 1,
+                    "max_tokens_per_turn": 8000,
+                },
+                "output_schema": CONCEPT_OUTPUT_SCHEMA
+            },
+        )
+
+        version = concept_agent.versions.save(
+            note="Initial concept explanation structured output"
+        )
+
+        concept_agent.deploy(version=1)
+
+        return concept_agent.id
+
     def create_agents(self):
         summary_agent_id: str = self.init_summary_agent()
         summary_agent_type: AgentType = AgentType.SUMMARY
@@ -104,6 +132,10 @@ class Agents:
         word_grab_id: str = self.init_word_grab_agent()
         word_grab_type: AgentType = AgentType.WORD_GRAB
         self.agent_repo.save_agent_id(agent_type=word_grab_type, agent_id=word_grab_id)
+
+        concept_id: str = self.init_concept_agent()
+        concept_type: AgentType = AgentType.CONCEPT
+        self.agent_repo.save_agent_id(agent_type=concept_type, agent_id=concept_id)
 
 if __name__ == "__main__":
     project_root = Path(__file__).resolve().parents[1] 

@@ -2,137 +2,70 @@
 
 ### Read deeply. Understand better. Remember longer.
 
-**Read More Books** is an AI-powered reading companion designed to help people go beyond simply reading pages. It helps readers understand unfamiliar vocabulary, explore difficult concepts, and discover meaningful connections between ideas and events across an entire book.
+**Readro** is a Chrome Side Panel reading companion built for low-time shipping. Instead of building a standalone React web app and custom PDF viewer from scratch, Readro pairs Chrome's native PDF viewer with a compact **Manifest V3 Side Panel** backed by **FastAPI** and **Sarvam Managed Agents**.
 
-Reading isn't just about finishing a book. It's about understanding what you're reading.
+Readers keep the book open on the left while using three focused side-panel workflows on the right: **Vocabulary**, **Concept**, and **Glossary**.
 
 ---
 
-## The Problem
+## Why We Pivoted to a Chrome Extension
 
-Have you ever encountered an unfamiliar word, a complicated idea, or a reference to something that happened several chapters earlier while reading a book?
+- **Deadline reality:** Building a full SPA, custom PDF canvas, and local Dexie/IndexedDB sync took too long for submission day.
+- **Native reader reuse:** Chrome already renders local `file://` PDFs out of the box.
+- **Backend-first architecture:** Keeping FastAPI, SQLite, and Sarvam Managed Agents as the core allowed us to ship an unpacked extension in minutes.
+- **No store review delay:** Loaded unpacked via `chrome://extensions` for live demos.
 
-You might:
-- Leave the book to search for a word's meaning.
-- Lose your reading flow while trying to understand a difficult passage.
-- Forget an important concept introduced several chapters ago.
-- Remember a particular event but struggle to connect it with what you're reading now.
-
-Traditional PDF readers help you read. General-purpose AI chatbots can answer questions, but they often lack the structured context of your reading journey.
-
-**Read More Books aims to bridge that gap.**
-
-## The Vision
-
-A reading environment where understanding happens alongside reading.
-
-Instead of treating every question as an isolated conversation, Read More Books builds contextual knowledge from the book as you read.
-
-Imagine reading a novel and encountering a mysterious symbol. You can ask:
-
-> Why is this symbol important? Didn't something similar happen earlier in the story?
-
-Rather than relying only on the current page or matching a few keywords, the application retrieves semantically relevant passages from earlier in the book and uses them to construct an informed explanation.
-
-The goal is to make reading more engaging, contextual, and meaningful.
+---
 
 ## Core Features
 
-### 1. A Distraction-Free Reading Experience
-- Import and read PDF books.
-- Navigate through pages and chapters.
-- Track reading progress.
-- Select and highlight passages.
-- Continue reading from where you left off.
+### 1. Page Prefetch & Hard-Word Extraction
+- Reads the active `file://` PDF tab URL (or accepts a manual local `pdf_path`), `page_no`, and OCR `language` (`en-IN`, `hi-IN`, `ta-IN`, `te-IN`, `kn-IN`, `ml-IN`, `bn-IN`, `mr-IN`, `gu-IN`).
+- Runs the backend workflow (`word_grab` → `vocab` → `save_word` → `summary`) to extract and save hard words before the reader manually searches them.
 
-### 2. Context-Aware Vocabulary Assistant
+### 2. Vocabulary Tab (UI-Rendered)
+- Sends `{ "prompt": "<word>" }` to `/vocab/ask`.
+- Renders a structured side-panel card view (not raw JSON): word header, part of speech/pronunciation, **Indian language meanings** (`hi`, `ta`, `te`, `kn`, `ml`, `bn`, `mr`, `gu`), contextual/simple meaning, example, and synonyms.
 
-Understand unfamiliar words and expressions without leaving your reading environment.
+### 3. Concept Tab (UI-Rendered)
+- Sends `prompt` as a query parameter to `POST /concept/concept`.
+- Renders `structured_output` (with JSON-fence fallback from `content`) into concept sections: definition, explanation, key points, examples, related terms, prerequisites, and takeaway.
 
-- Contextual word meanings.
-- Simple explanations.
-- Synonyms and antonyms.
-- Example sentences.
-- Idioms, phrases, and grammatical explanations.
-
-### 3. Concept Understanding
-
-Explore difficult ideas and passages through an AI-powered assistant.
-
-- Explain complicated passages in simple language.
-- Break down unfamiliar concepts.
-- Understand the author's reasoning.
-- Explore implications and examples.
-- Ask follow-up questions.
-
-### 4. Semantic Connections Across the Book
-
-One of the central ideas behind Read More Books.
-
-A passage on the current page may be connected to an event many pages earlier, even when they use completely different words.
-
-The application uses semantic embeddings to retrieve relevant passages based on meaning rather than depending exclusively on keyword matching.
-
-### 5. Personal Reading Workspace
-
-- No mandatory account creation.
-- Manage your personal book library.
-- Save useful explanations.
-- Preserve reading progress.
-- Keep locally stored reading data in the browser.
+### 4. Glossary Tab (Prefetched & Deletable)
+- Displays prefetched words in a clickable list with a badge count (cached in `chrome.storage.local`).
+- Clicking any word opens it in the **Vocabulary** tab and triggers a lookup.
+- Syncs via `GET /glossary/glossry` (when cache is empty or after prefetch fallback) and supports deleting entries via `DELETE /glossary/word` + `WordRepo.delete_word()`.
 
 ---
 
 ## How It Works
 
-Read More Books follows a retrieval-augmented reading architecture.
-
 ```mermaid
-flowchart TD
-    A[Import PDF] --> B[PDF Text Extraction]
-    B --> C[Page Text Storage]
-    C --> D[Passage Chunking]
-    D --> E[Generate Embeddings]
-    E --> F[Semantic Index]
+flowchart LR
+    A[Chrome PDF Tab file://] --> B[Side Panel sidepanel.html / sidepanel.js]
+    B -->|POST /pages/prefetch| C[FastAPI Backend]
+    B -->|POST /vocab/ask| C
+    B -->|POST /concept/concept| C
+    B -->|GET /glossary/glossry| C
+    B -->|DELETE /glossary/word| C
 
-    G[Reader Asks a Question] --> H[Query Embedding]
-    H --> I[Semantic Retrieval]
-    F --> I
-    I --> J[Context Assembly]
-    J --> K[Concept Agent]
-    K --> L[Grounded Explanation]
-    L --> M[Page References]
+    C --> D[PyMuPDF Page Extraction]
+    C --> E[Sarvam Managed Agents]
+    C --> F[(SQLite Repos: WordRepo, AgentRepo, SessionRepo, Summaries)]
+    B <-->|chrome.storage.local| G[Cached Path, Page, Language, Glossary]
 ```
 
-### Step 1: Document Processing
+---
 
-When a reader imports a PDF, its text is extracted page by page.
+## API Contract
 
-The extracted content is divided into smaller passages to support more precise retrieval.
-
-### Step 2: Semantic Indexing
-
-Each passage is converted into a numerical representation called an embedding.
-
-These embeddings allow the application to find passages with related meanings, even when they do not share the same keywords.
-
-### Step 3: Context Retrieval
-
-When a reader asks a question:
-
-1. The question is converted into an embedding.
-2. Relevant passages are retrieved from the book's semantic index.
-3. The results are filtered using the reader's current page to prevent unintended spoilers.
-4. The original passage text is collected from storage.
-5. Relevant passages are assembled into context.
-
-### Step 4: AI Explanation
-
-The assembled context is provided to the appropriate AI agent.
-
-The agent generates an explanation grounded in the retrieved book content and provides page references wherever possible.
-
-**An important distinction:** Embeddings help identify relevant passages; they do not independently understand the complete narrative. The quality of the final explanation depends on retrieval, context assembly, and the reasoning model working together.
+| Endpoint | Method | Input | Purpose |
+|---|---|---|---|
+| `/pages/prefetch` | `POST` | JSON `{ pdf_path, page_no, language }` | Extract page, run pipeline, save hard words & summary |
+| `/vocab/ask` | `POST` | JSON `{ prompt }` | Look up a single word with Indian language meanings |
+| `/concept/concept` | `POST` | Query `?prompt=...` | Explain a concept or passage in structured form |
+| `/glossary/glossry` | `GET` | None | Fetch saved glossary list (`total`, `glossary`) |
+| `/glossary/word` | `DELETE` | JSON `{ word }` | Delete a word from `WordRepo` |
 
 ---
 
@@ -140,211 +73,86 @@ The agent generates an explanation grounded in the retrieved book content and pr
 
 | Layer | Technology |
 |---|---|
-| Frontend | React.js |
-| Browser Storage | IndexedDB |
-| Local Database Abstraction | Dexie.js |
+| Extension UI | Chrome Manifest V3 Side Panel (`sidepanel.html`, `sidepanel.js`, `background.js`) |
+| Extension Storage | `chrome.storage.local` |
 | Backend | Python, FastAPI |
-| PDF Extraction | PyMuPDF |
-| Embedding Model | Sarvam EmbeddingGemma 2 |
-| AI Agents | Sarvam Managed Agents |
-| Reasoning Model | Sarvam-105B |
-| Persistent Backend Storage | SQLite |
-| Vector Retrieval | NumPy-based cosine similarity (initial implementation) |
-
-*The stack describes the intended architecture; individual components may change during development.*
-
-## Architecture Principles
-
-### Local-first experience
-
-Reading should not depend on an active AI connection.
-
-The browser stores the reader's original PDF, reading progress, and other local reading data using IndexedDB.
-
-### No mandatory signup
-
-Users can begin reading without creating an account.
-
-An anonymous workspace identifier can associate browser sessions with backend processing data when required.
-
-### Semantic-first retrieval
-
-Meaning-based retrieval is the primary approach for discovering relationships between passages.
-
-Keyword search can supplement retrieval, but should not replace semantic understanding.
-
-### Context before generation
-
-The AI agent should receive relevant evidence instead of the entire book.
-
-This reduces unnecessary context, improves relevance, and helps control API usage.
-
-### Evidence-based explanations
-
-The system should distinguish between:
-- Information explicitly stated in the book.
-- Interpretations inferred from the supplied passages.
-- Examples generated by the AI.
-
-The application should acknowledge when retrieved context is insufficient.
+| PDF Extraction | PyMuPDF (`fitz`) |
+| Agents & Models | Sarvam Managed Agents |
+| Persistence | SQLite (`WordRepo`, `AgentRepo`, `AgentSessionRepo`, `SummaryRepo`) |
 
 ---
 
 ## Project Structure
 
 ```text
-read-more-books/
-│
-├── frontend/
-│   ├── src/
-│   │   ├── components/
-│   │   ├── pages/
-│   │   ├── features/
-│   │   │   ├── reader/
-│   │   │   ├── vocabulary/
-│   │   │   └── assistant/
-│   │   ├── services/
-│   │   └── hooks/
-│   └── package.json
-│
+readro/
 ├── backend/
 │   ├── app/
-│   │   ├── agents/
-│   │   ├── api/
-│   │   ├── services/
-│   │   ├── retrieval/
-│   │   ├── database/
-│   │   └── config.py
+│   │   ├── agents/          # Orchestrator & Sarvam Managed Agents
+│   │   ├── api/             # vocab_router, concept_router, glossary_router, prefetch
+│   │   ├── db/              # WordRepo (get_word, get_words, save_word, delete_word)
+│   │   └── workflows/       # word_grab -> vocab -> save_word -> summary
 │   └── requirements.txt
-│
-├── docs/
-│   └── architecture.md
-│
+├── extension/
+│   ├── manifest.json        # MV3 sidePanel, storage, host_permissions, single icon
+│   ├── background.js        # openPanelOnActionClick: true
+│   ├── sidepanel.html       # Dark reading UI + 3 tabs
+│   ├── sidepanel.js         # Endpoint extractors, UI renderers, glossary cache
+│   └── icons/
+│       └── logo.png
 └── README.md
 ```
+### Vocabulary Lookup
+| Word & Meaning | Indian Languages | Context & Examples |
+| :---: | :---: | :---: |
+| <img src="docs/vocab.png" alt="Vocabulary lookup view" width="240" /> | <img src="docs/vocab2.png" alt="Indian language meanings" width="240" /> | <img src="docs/vocab3.png" alt="Vocabulary examples and synonyms" width="240" /> |
 
-*Illustrative structure; update it to match the actual repository.*
+### Concept Explorer
+| Overview | Breakdown | Related Terms |
+| :---: | :---: | :---: |
+| <img src="docs/concept.png" alt="Concept explanation overview" width="240" /> | <img src="docs/concept2.png" alt="Concept key points and steps" width="240" /> | <img src="docs/concept3.png" alt="Concept related terms and takeaway" width="240" /> |
+
+### Prefetched Glossary
+<img src="docs/glossary.png" alt="Prefetched glossary list" width="280" />
 
 ---
 
-## Getting Started
+## Quick Start
 
-### Prerequisites
-
-- Node.js and npm
-- Python 3.10+
-- A Sarvam API key
-
-### 1. Clone the repository
-
-```bash
-git clone https://github.com/<your-username>/read-more-books.git
-
-cd read-more-books
-```
-
-### 2. Configure the backend
-
+### 1. Start the backend
 ```bash
 cd backend
-
 python -m venv .venv
-```
-
-Activate the virtual environment:
-
-**Windows**
-```bash
-.venv\Scripts\activate
-```
-
-**Linux / macOS**
-```bash
-source .venv/bin/activate
-```
-
-Install dependencies:
-
-```bash
+# Windows: .venv\Scripts\activate
+# macOS/Linux: source .venv/bin/activate
 pip install -r requirements.txt
 ```
 
-Create a `.env` file:
-
+Create `.env`:
 ```env
 SARVAM_API_KEY=your_sarvam_api_key
 ```
 
-Start the backend:
-
+Run FastAPI (with CORS enabled for `chrome-extension://*` / local dev):
 ```bash
-uvicorn app.main:app --reload
+uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
 ```
 
-### 3. Configure the frontend
-
-Open another terminal:
-
-```bash
-cd frontend
-
-npm install
-
-npm run dev
-```
-
-Open the local URL displayed by the frontend development server.
-
-*The commands above assume the corresponding entry points and configuration files are present in your repository.*
+### 2. Load the Chrome Extension
+1. Open `chrome://extensions` and enable **Developer mode**.
+2. Click **Load unpacked** and select `extension/`.
+3. Open a local PDF (`file:///...`), click the **Readro** toolbar icon to open the side panel, set the page and OCR language, and click **Upload & enrich**.
 
 ---
 
-## Privacy and Data Handling
+## Known Limitations & Notes
 
-Read More Books is designed around a local-first reading experience.
-
-- No mandatory signup.
-- Original PDF files can remain in browser storage.
-- Backend processing may require transmitting document content.
-- AI features require an internet connection.
-- Sarvam API credentials remain on the backend.
-- Users should be informed when their content is sent for AI processing.
-
-Local browser storage is not a substitute for a backup. Clearing browser data or changing devices may make locally stored books unavailable.
-
----
-
-## Project Roadmap
-
-- [ ] Build the reading workspace and PDF viewer.
-- [ ] Implement local PDF storage using IndexedDB.
-- [ ] Implement page-by-page text extraction.
-- [ ] Implement passage chunking.
-- [ ] Integrate Sarvam EmbeddingGemma 2.
-- [ ] Implement semantic passage retrieval.
-- [ ] Build the Vocabulary Agent.
-- [ ] Build the Concept Agent.
-- [ ] Implement contextual explanations with page references.
-- [ ] Add spoiler-aware retrieval.
-- [ ] Implement saved explanations and reading progress.
-- [ ] Test with fiction and non-fiction books.
-
----
-
-## Why Read More Books?
-
-We often finish books without fully understanding or remembering everything we read.
-
-Read More Books explores a different approach: instead of treating reading and learning as separate activities, bring them together in one environment.
-
-**Read a page. Explore an idea. Connect it to something you read earlier. Understand the bigger picture.**
+- **Local-path coupling:** `/pages/prefetch` currently expects a path accessible to the FastAPI host machine (same-machine dev/demo setup).
+- **SQLite connection lifecycle:** Avoid closing shared repo connections inside `finally` blocks during request handling; manage connections per-request or across app lifespan.
+- **Privacy:** Book text and queries are sent to your local FastAPI backend and Sarvam APIs; keep `SARVAM_API_KEY` on the server side.
 
 ---
 
 ## Built With Sarvam
 
-This project is being developed for the **Sarvam Year-End Hackathon 2026**, exploring the use of Sarvam's AI capabilities to create a more contextual and intelligent reading experience.
-
----
-
-**Read More Books — Because reading more matters, but understanding more matters even more.**
+Developed for the **Sarvam Year-End Hackathon 2026**.
