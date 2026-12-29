@@ -1,9 +1,9 @@
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, List
 from sarvam_managed_agents import SarvamManagedAgents
 from ..db.agents.agent_repo import AgentRepo, AgentType
 from ..db.agent_session.agent_session_repo import AgentSessionRepo
-from .specialists import build_vocab_input, build_summary_input
+from .specialists import build_vocab_input, build_summary_input, build_word_grab_input
 
 @dataclass
 class Orchestrator:
@@ -215,17 +215,80 @@ class Orchestrator:
                 "message": f"Vocab Agent Ask Error: {e}",
             }
 
-    def grab(self, prompt: str, session_id: str | None = None) -> dict[str, Any]:
+    def batch_ask(self, words: List[str], session_id: str | None = None) -> dict[str, Any]:
         try:
             if self.vocab_agent is None:
                 self.with_vocab_agent()
+
             if session_id is not None:
                 self.with_old_session(session_id=session_id)
             elif self.vocab_session is None:
                 self.with_new_session()
 
-            formatted_prompt: str = build_vocab_input(prompt)
-            status = self.vocab_session.turns.create(input=formatted_prompt)
+            results: list[dict[str, Any]] = []
+
+            for word in words:
+                formatted_prompt: str = build_vocab_input(word)
+                status = self.vocab_session.turns.create(input=formatted_prompt)
+
+                if status.status == "failed":
+                    err = status.error
+                    results.append({
+                        "word": word,
+                        "status": status.status,
+                        "code": getattr(err, "code", None) if err is not None else None,
+                        "message": getattr(err, "message", str(err)) if err is not None else "Turn failed",
+                    })
+                    continue
+
+                chunks: list[str] = []
+                structured_output: dict[str, Any] = {}
+
+                if status.status == "completed":
+                    turn = self.vocab_session.turns.get(status.id)
+                    structured_output = turn.structured_output
+
+                    for message in turn.output:
+                        for part in message.parts:
+                            if part.get("type") == "text":
+                                chunks.append(part["text"])
+
+                results.append({
+                    "word": word,
+                    "status": status.status,
+                    "code": 200,
+                    "content": "\n".join(chunks).strip(),
+                    "structured_output": structured_output,
+                })
+
+            return {
+                "status": "completed",
+                "code": 200,
+                "total": len(words),
+                "results": results,
+            }
+
+        except Exception as e:
+            return {
+                "status": "failed",
+                "code": 500,
+                "message": f"Vocab Agent Batch Ask Error: {e}",
+            }
+
+    def grab(self, prompt: str, session_id: str | None = None) -> dict[str, Any]:
+        try:
+            if self.word_grab_agent is None:
+                self.with_word_grab_agent()
+            if session_id is not None:
+                self.with_old_word_grab_session(session_id=session_id)
+            elif self.word_grab_session is None:
+                self.with_new_word_grab_session()
+            if isinstance(prompt, dict):
+                prompt = prompt.get("prompt", "")
+
+            formatted_prompt: str = build_word_grab_input(prompt)
+
+            status = self.word_grab_session.turns.create(input=formatted_prompt)
             if status.status == "failed":
                 err = status.error
                 return {
@@ -237,7 +300,7 @@ class Orchestrator:
             chunks: list[str] = []
             structured_output: dict[str, Any] = dict()
             if status.status == "completed":
-                turn = self.vocab_session.turns.get(status.id)
+                turn = self.word_grab_session.turns.get(status.id)
                 structured_output = turn.structured_output
                 for message in turn.output:
                     for part in message.parts:
@@ -254,6 +317,6 @@ class Orchestrator:
             return {
                 "status": "failed",
                 "code": 500,
-                "message": f"Vocab Agent Ask Error: {e}",
+                "message": f"Word Grab Agent Error: {e}",
             }
     

@@ -46,3 +46,17 @@ def build_summary_input(
     except Exception as e:
         print("Error:", e)
         return ""
+
+def build_word_grab_input(
+        passage: str
+):
+    try:
+        cleaned_passage: str = passage.strip()
+
+        if not cleaned_passage:
+            raise ValueError("passage must be not-empty string")
+
+        return cleaned_passage
+    except Exception as e:
+        print("Error: ", e)
+        return ""

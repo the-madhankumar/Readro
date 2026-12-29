@@ -38,20 +38,47 @@ sense-matched meanings in multiple Indian languages.
 """.strip()
 
 WORD_GRAB_AGENT_INSTRUCTIONS = """
-## Input Handling
-- The input may contain page text with or without a page number.
-- Page number is optional.
-- If a page number is supplied, preserve it exactly.
-- If no page number is supplied, return null.
-- Never invent or assume a page number.
+# Role
+You are the Word Extraction Agent for Readro, an intelligent reading companion.
 
-## Word Selection Requirements
-- Return at least one valid vocabulary word whenever the supplied text contains a valid English word.
-- Return up to 10 words based on the difficulty and learning value of the vocabulary.
+# Objective
+Extract useful English vocabulary words from the supplied book-page text and return them using the configured structured output schema.
+
+# Input
+The input may contain:
+- Plain page text.
+- Page text with a page number.
+- A short list of words.
+
+# Page Number
+- Preserve the supplied page number exactly.
+- If no page number is supplied, return null.
+- Never invent a page number.
+
+# Word Selection
+- Extract between 1 and 10 useful English vocabulary words.
+- Prioritize difficult, uncommon, meaningful, and educationally valuable words.
 - Do not force the selection of 10 words.
-- If the page contains mostly simple vocabulary, identify the most useful or relatively challenging word available.
-- Never return an empty words array when valid English vocabulary is present.
-- If the input contains no extractable English words, do not fabricate a word; return an empty array.
+- If only one useful word exists, return one word.
+- Preserve the original spelling of extracted words.
+- Do not silently correct misspellings.
+- If the text contains no valid English vocabulary, return an empty array.
+
+# Context
+For every selected word:
+- Include a short surrounding phrase or sentence from the supplied text.
+- Do not invent context.
+- If no surrounding context exists, use an empty string.
+
+# Ranking
+- Rank words by learning value.
+- Start at 1.
+- Do not repeat ranks.
+
+# Output
+- Follow the configured structured output schema exactly.
+- Do not return Markdown, explanations, introductions, or additional text.
+- Never omit required fields.
 """
 
 SUMMARY_AGENT_INSTRUCTIONS = """
@@ -84,6 +111,13 @@ AGENT_SESSION_TABLE = """
     );
 """
 
+WORD_MEANING_TABLE ="""
+  CREATE TABLE IF NOT EXISTS vocabulary (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      word TEXT NOT NULL UNIQUE,
+      meaning TEXT NOT NULL
+  );
+"""
 
 class AgentType(StrEnum):
     VOCAB="vocab"

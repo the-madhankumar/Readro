@@ -66,25 +66,29 @@ class Agents:
     
     def init_word_grab_agent(self):
         word_grab_agent = self.sarvam.agents.create(
-            name="summary-agent",
+            name="word-grab-agent",
             instructions=WORD_GRAB_AGENT_INSTRUCTIONS,
             settings={
                 "version": 1,
                 "model": "sarvam-105b",
-                "reasoning": "low",
-                "temperature": 0.2,
-                "max_output_tokens": 4096,
+                "reasoning": "none",
+                "temperature": 0.1,
+                "max_output_tokens": 2048,
+                "tool_choice": "none",
                 "limits": {
-                    "max_turns": 8,
-                    "max_tool_calls_per_turn": 10,
-                    "max_tokens_per_turn": 16000,
+                    "max_turns": 3,
+                    "max_tool_calls_per_turn": 1,
+                    "max_tokens_per_turn": 8000,
                 },
                 "output_schema": WORD_GRAB_OUTPUT_SCHEMA
             },
         )
 
-        version = word_grab_agent.versions.save(note="First version")
-        word_grab_agent.deploy(version=getattr(version, self.version_name, self.version_no))
+        version = word_grab_agent.versions.save(
+            note="Initial word grab structured output"
+        )
+
+        word_grab_agent.deploy(version=1)
 
         return word_grab_agent.id
 
